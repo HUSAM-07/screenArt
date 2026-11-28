@@ -4,9 +4,11 @@
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --color-app: #000000;
-  --color-panel: #111111;
-  --color-raised: #1b1b1b;
-  --color-raised-2: #242424;
+  /* shots.so palette: panel / panel-dim (inset controls) / panel-active */
+  --color-panel: #181818;
+  --color-raised: #0e0e0e;
+  --color-raised-2: #2c2c2c;
+  --color-stage: #0d0d0d;
   --color-line: rgba(255, 255, 255, 0.07);
   --color-fg: #f0f0f0;
   --color-muted: #8a8a8a;
@@ -96,4 +98,44 @@ body {
 }
 .toast-in {
   animation: toast-in 180ms ease-out;
+}
+
+/*
+ * Liquid-glass edge: a ½px light rim on the top and bottom edges with a soft
+ * sheen, and a ½px dark edge down the sides (same recipe as shots.so).
+ * Needs a positioned element with a border radius.
+ */
+.glass {
+  --glass-rim: #f0f0f024;
+  --glass-edge: #000000e6;
+  --glass-sheen: #f0f0f00f;
+  --glass-margin: 10px;
+  position: relative;
+}
+.glass::before,
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 6;
+}
+.glass::before {
+  background: linear-gradient(to right, transparent 0%, var(--glass-sheen) 30%, var(--glass-sheen) 70%, transparent 100%);
+  border: 0.5px solid var(--glass-rim);
+  mask-image: linear-gradient(black 0%, #00000040 calc(var(--glass-margin) / 2), transparent var(--glass-margin), transparent calc(100% - var(--glass-margin)), #00000040 calc(100% - var(--glass-margin) / 2), black 100%);
+}
+.glass::after {
+  border: 0.5px solid var(--glass-edge);
+  mask-image: linear-gradient(transparent 0%, #00000040 calc(var(--glass-margin) / 2), black var(--glass-margin), black calc(100% - var(--glass-margin)), #00000040 calc(100% - var(--glass-margin) / 2), transparent 100%);
+}
+.glass-strong {
+  --glass-rim: #f0f0f05c;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

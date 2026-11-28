@@ -39,7 +39,7 @@ export function PillSlider({
 }) {
   const pct = ((value - min) / (max - min)) * 100;
   return (
-    <div className={cn("relative h-9 overflow-hidden rounded-xl bg-raised", className)} onDoubleClick={() => onChange(min <= 0 && max >= 0 ? 0 : min)}>
+    <div className={cn("relative h-9 overflow-hidden rounded-[9px] bg-raised", className)} onDoubleClick={() => onChange(min <= 0 && max >= 0 ? 0 : min)}>
       <div className="pointer-events-none absolute inset-y-0 left-0 bg-white/[0.07]" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
       <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-3 text-[12px]">
         <span className="text-neutral-400">{label}</span>
@@ -52,14 +52,14 @@ export function PillSlider({
 
 export function Segmented<T extends string>({ value, options, onChange, className }: { value: T; options: { id: T; label: ReactNode; icon?: ReactNode }[]; onChange: (v: T) => void; className?: string }) {
   return (
-    <div className={cn("flex gap-1 rounded-xl bg-raised p-1", className)}>
+    <div className={cn("flex gap-0.5 rounded-[12px] bg-raised p-[3px]", className)}>
       {options.map((o) => (
         <button
           key={o.id}
           onClick={() => onChange(o.id)}
           className={cn(
-            "flex flex-1 flex-col items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11.5px] text-neutral-400 transition-colors hover:text-neutral-200",
-            value === o.id && "bg-raised-2 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]",
+            "flex flex-1 flex-col items-center justify-center gap-1 rounded-[9px] px-2 py-1.5 text-[11.5px] font-medium tracking-[-0.2px] text-neutral-500 transition-colors hover:text-neutral-200",
+            value === o.id && "glass bg-white/[0.12] text-white shadow-[0_3px_6px_-3px_rgba(0,0,0,0.24)]",
           )}
         >
           {o.icon}
@@ -138,7 +138,7 @@ export function Popover({
     <div
       ref={ref}
       style={fixedAt ? { position: "fixed", left: fixedAt.left, top: fixedAt.top } : undefined}
-      className={cn("pop-in absolute z-50 rounded-2xl border border-white/[0.07] bg-[#141414]/95 p-3 shadow-2xl shadow-black/60 backdrop-blur-xl", className)}
+      className={cn("glass pop-in absolute z-50 rounded-[20px] bg-raised/95 p-3 shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5)] backdrop-blur-xl", className)}
     >
       {children}
     </div>

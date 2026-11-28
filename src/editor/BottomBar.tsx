@@ -12,7 +12,7 @@ export function BottomBar({ editor, onAddImage }: { editor: Editor; onAddImage: 
   const aspect = scene.width / scene.height;
 
   return (
-    <div className="relative mb-1 flex items-center gap-2 rounded-[18px] bg-panel/95 p-2 shadow-2xl shadow-black/50 ring-1 ring-white/[0.05] backdrop-blur">
+    <div className="relative mb-1 flex items-center gap-2 glass rounded-[20px] bg-raised/90 p-1.5 shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5)] backdrop-blur-xl">
       <button data-popover-trigger onClick={() => setOpen((o) => !o)} className="flex h-11 items-center gap-2.5 rounded-xl px-3 text-[13px] text-neutral-200 hover:bg-white/[0.06]">
         <span className="rounded-[4px] bg-neutral-500" style={{ width: aspect >= 1 ? 22 : 22 * aspect, height: aspect >= 1 ? 22 / aspect : 22 }} />
         <span className="max-w-[110px] truncate">{ratioLabel}</span>

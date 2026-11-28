@@ -267,51 +267,59 @@ function laptop(s: LaptopSpec) {
 interface DesktopSpec {
   W: number;
   aspect: number;
+  /** Outer edge thickness. */
   rim: number;
-  side: number;
-  top: number;
+  /** Uniform bezel around the screen. */
+  bezel: number;
+  /** Coloured chin below the bezel (iMac); 0 for a display. */
   chin: number;
   R: number;
-  /** Bezel colour (iMac has a light bezel). */
-  bezel: (c: DeviceColor) => string;
+  /** Bezel colour: white on iMac, black on displays. */
+  bezelColor: string;
 }
 
+/**
+ * Front view of a desktop: a thin body with a uniform bezel, an optional
+ * coloured chin, and a short stand peeking out underneath.
+ */
 function desktop(s: DesktopSpec) {
   return (c: DeviceColor, p: string): DeviceArt => {
-    const sw = s.W - (s.rim + s.side) * 2;
+    const sw = s.W - (s.rim + s.bezel) * 2;
     const sh = sw / s.aspect;
-    const bodyH = s.rim * 2 + s.top + sh + s.chin;
-    const standW = s.W * 0.27;
-    const standH = s.W * 0.24;
+    const bodyH = s.rim * 2 + s.bezel * 2 + sh + s.chin;
+    const standW = s.W * 0.25;
+    const standH = s.W * 0.13;
+    const footH = s.W * 0.008;
     const H = bodyH + standH;
-    const chinColor = c.accent ?? c.body;
-    const standDark = tint(c.body, -0.3);
-    const screen: Rect = { x: s.rim + s.side, y: s.rim + s.top, w: sw, h: sh, r: 0.6 };
+    const face = c.accent ?? c.body;
     const sx = (s.W - standW) / 2;
+    const screen: Rect = { x: s.rim + s.bezel, y: s.rim + s.bezel, w: sw, h: sh, r: 0.8 };
+    const standTop = tint(face, light(face) ? -0.28 : -0.4);
     const under =
       defs(
-        metal(p, c.body, s.rim / s.W) +
-          `<linearGradient id="${p}-stand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${tint(standDark, -0.35)}"/><stop offset="0.25" stop-color="${standDark}"/><stop offset="0.92" stop-color="${tint(c.body, 0.1)}"/><stop offset="1" stop-color="${tint(c.body, -0.4)}"/></linearGradient>` +
-          `<linearGradient id="${p}-chin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${tint(chinColor, 0.08)}"/><stop offset="1" stop-color="${tint(chinColor, -0.08)}"/></linearGradient>`,
+        `<linearGradient id="${p}-stand" x1="0" y1="0" x2="0" y2="1">` +
+          `<stop offset="0" stop-color="${tint(standTop, -0.35)}"/><stop offset="0.18" stop-color="${standTop}"/>` +
+          `<stop offset="0.75" stop-color="${tint(face, 0.12)}"/><stop offset="1" stop-color="${tint(face, 0.3)}"/></linearGradient>` +
+          `<linearGradient id="${p}-standside" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.18"/><stop offset="0.12" stop-color="#000" stop-opacity="0"/><stop offset="0.88" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/></linearGradient>` +
+          `<linearGradient id="${p}-face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${tint(face, 0.06)}"/><stop offset="1" stop-color="${tint(face, -0.06)}"/></linearGradient>` +
+          `<linearGradient id="${p}-edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/><stop offset="0.02" stop-color="#ffffff" stop-opacity="0"/><stop offset="0.98" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity="0.25"/></linearGradient>`,
       ) +
-      // Stand: slightly tapered plate with a foot.
-      `<path d="M${f(sx + standW * 0.04)},${f(bodyH - 2)}H${f(sx + standW * 0.96)}L${f(sx + standW)},${f(H - 2.5)}H${f(sx)}Z" fill="url(#${p}-stand)"/>` +
-      rect(sx - standW * 0.02, H - 3, standW * 1.04, 3, 1.2, `fill="${tint(c.body, -0.35)}"`) +
-      `<path d="${rpath(0, 0, s.W, bodyH, s.R, s.R)}" fill="url(#${p}-rim)"/>` +
-      `<path d="${rpath(s.rim, s.rim, s.W - s.rim * 2, bodyH - s.rim * 2, s.R - s.rim, s.R - s.rim)}" fill="${s.bezel(c)}"/>` +
-      (s.chin > 0
-        ? `<path d="${rpath(s.rim, bodyH - s.rim - s.chin, s.W - s.rim * 2, s.chin, 0, s.R - s.rim)}" fill="url(#${p}-chin)"/>`
-        : "") +
-      rect(screen.x - 0.4, screen.y - 0.4, sw + 0.8, sh + 0.8, 1, `fill="#000"`) +
-      `<path d="${rpath(0, 0, s.W, bodyH, s.R, s.R)}" fill="url(#${p}-sheen)" opacity="0.6"/>`;
-    const over = `<circle cx="${f(s.W / 2)}" cy="${f(s.rim + s.top / 2)}" r="${f(s.top * 0.12)}" fill="#1b1c22" fill-opacity="0.85"/>`;
+      // Stand behind the body, with a slim lighter foot.
+      rect(sx, bodyH - 2, standW, standH + 2 - footH, 0, `fill="url(#${p}-stand)"`) +
+      rect(sx, bodyH - 2, standW, standH + 2 - footH, 0, `fill="url(#${p}-standside)"`) +
+      rect(sx - standW * 0.01, H - footH, standW * 1.02, footH, footH / 2, `fill="${tint(face, 0.35)}"`) +
+      // Body: outer edge in the face colour, bezel, chin.
+      `<path d="${rpath(0, 0, s.W, bodyH, s.R, s.R)}" fill="url(#${p}-face)"/>` +
+      `<path d="${rpath(s.rim, s.rim, s.W - s.rim * 2, bodyH - s.rim * 2 - s.chin, Math.max(0, s.R - s.rim), s.chin > 0 ? 0 : Math.max(0, s.R - s.rim))}" fill="${s.bezelColor}"/>` +
+      `<path d="${rpath(0, 0, s.W, bodyH, s.R, s.R)}" fill="url(#${p}-edge)"/>`;
+    const over = `<circle cx="${f(s.W / 2)}" cy="${f(s.rim + s.bezel / 2)}" r="${f(s.bezel * 0.14)}" fill="#1b1c22" fill-opacity="0.7"/>`;
     return {
       w: s.W,
       h: H,
       screen,
       silhouettes: [
         { x: 0, y: 0, w: s.W, h: bodyH, r: s.R },
-        { x: sx, y: bodyH, w: standW, h: standH, r: 1 },
+        { x: sx, y: bodyH, w: standW, h: standH, r: 0.5 },
       ],
       under,
       over,
@@ -609,7 +617,7 @@ const DEVICES: DeviceDef[] = [
       { id: "yellow", name: "Yellow", body: "#d9ac3c", accent: "#f4dc94" },
       { id: "silver", name: "Silver", body: "#c3c4c7", accent: "#e3e4e6" },
     ],
-    build: desktop({ W: 547, aspect: 4480 / 2520, rim: 1.2, side: 12.5, top: 13, chin: 72, R: 8, bezel: () => "#f1f1ef" }),
+    build: desktop({ W: 547, aspect: 4480 / 2520, rim: 1.4, bezel: 11, chin: 52, R: 7, bezelColor: "#f4f4f2" }),
   },
   {
     id: "studio-display",
@@ -618,7 +626,7 @@ const DEVICES: DeviceDef[] = [
     viewport: vp(2560, 1440, 2, false),
     rotatable: false,
     colors: [{ id: "silver", name: "Silver", body: "#cfd0d3" }],
-    build: desktop({ W: 623, aspect: 5120 / 2880, rim: 1.6, side: 18, top: 18, chin: 0, R: 9, bezel: () => "#050506" }),
+    build: desktop({ W: 623, aspect: 5120 / 2880, rim: 1.6, bezel: 14, chin: 0, R: 6, bezelColor: "#050506" }),
   },
   // Watches
   {
