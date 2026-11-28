@@ -12,30 +12,92 @@ export interface Photo {
   author: string;
   authorUrl: string;
   photoUrl: string;
+  downloadLocation: string;
 }
 
-let request: Promise<Photo[]> | null = null;
+export const PHOTO_CATEGORIES = [
+  { id: "earth", name: "Earth" },
+  { id: "cosmic", name: "Cosmic" },
+  { id: "texture", name: "Texture" },
+  { id: "architecture", name: "Architecture" },
+] as const;
+export type PhotoCategory = (typeof PHOTO_CATEGORIES)[number]["id"] | "wallpaper";
 
-function load(): Promise<Photo[]> {
-  request ??= fetch("/api/unsplash/search?category=wallpaper")
-    .then((r) => (r.ok ? r.json() : { photos: [] }))
-    .then((d: { photos: Photo[] }) => d.photos)
-    .catch(() => []);
-  return request;
+interface Page {
+  photos: Photo[];
+  totalPages: number;
+}
+
+// One request per category/page for the whole session; failures aren't kept,
+// so a later open retries.
+const requests = new Map<string, Promise<Page>>();
+
+function search(category: PhotoCategory, page: number): Promise<Page> {
+  const key = `${category}:${page}`;
+  let req = requests.get(key);
+  if (!req) {
+    req = fetch(`/api/unsplash/search?category=${category}&page=${page}`).then((r) => {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json() as Promise<Page>;
+    });
+    req.catch(() => requests.delete(key));
+    requests.set(key, req);
+  }
+  return req;
+}
+
+export interface PhotoList {
+  photos: Photo[];
+  loading: boolean;
+  failed: boolean;
+  hasMore: boolean;
+  loadMore: () => void;
+}
+
+/** Photos for a category, with "load more" paging. */
+export function usePhotos(category: PhotoCategory): PhotoList {
+  const [state, setState] = useState({ category, pages: [] as Page[], want: 1, failed: false });
+  const current = state.category === category ? state : { category, pages: [], want: 1, failed: false };
+  if (current !== state) setState(current);
+
+  useEffect(() => {
+    if (current.pages.length >= current.want) return;
+    let live = true;
+    search(category, current.pages.length + 1)
+      .then((p) => live && setState((s) => (s.category === category ? { ...s, pages: [...s.pages, p] } : s)))
+      .catch(() => live && setState((s) => (s.category === category ? { ...s, failed: true } : s)));
+    return () => {
+      live = false;
+    };
+  }, [category, current.pages.length, current.want]);
+
+  const last = current.pages.at(-1);
+  return {
+    photos: current.pages.flatMap((p) => p.photos),
+    loading: !current.failed && current.pages.length < current.want,
+    failed: current.failed,
+    hasMore: !!last && current.pages.length < last.totalPages,
+    loadMore: () => setState((s) => ({ ...s, want: s.pages.length + 1 })),
+  };
 }
 
 /** Preview photos, or [] while loading / when Unsplash isn't configured. */
 export function usePreviewPhotos(): Photo[] {
-  const [photos, setPhotos] = useState<Photo[]>([]);
-  useEffect(() => {
-    let live = true;
-    load().then((p) => live && setPhotos(p));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return photos;
+  return usePhotos("wallpaper").photos;
 }
+
+/** Unsplash asks apps to report each photo a user actually picks. */
+export function trackPhotoUse(p: Photo) {
+  if (!p.downloadLocation) return;
+  void fetch("/api/unsplash/download", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ downloadLocation: p.downloadLocation }),
+  }).catch(() => undefined);
+}
+
+/** Photos the user picked this session, so the panel can credit the current background. */
+export const pickedPhotos = new Map<string, Photo>();
 
 /**
  * The photo whose dominant colour best matches a device colour: nearest hue for

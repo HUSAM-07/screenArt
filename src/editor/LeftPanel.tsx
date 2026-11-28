@@ -26,6 +26,7 @@ import { FRAME_PRESETS, LINEAR_PRESETS, MESH_PRESETS, SHADOW_PRESETS, SOLID_PRES
 import { STYLE_LOOKS } from "@shared/visuals";
 import { deviceColor, deviceInfo, type DeviceCategory } from "@shared/devices";
 import { DevicePicker } from "./DevicePicker";
+import { PhotoBackgrounds } from "./PhotoBackgrounds";
 import { backgroundStyle } from "@/render/SceneView";
 import { cn, ColorInput, Popover, PillSlider, Section, Segmented, Tile } from "@/components/ui";
 import type { Editor } from "@/store";
@@ -326,6 +327,8 @@ function SlideTab({ editor, palette, onPickBackgroundImage }: { editor: Editor; 
           <PillSlider className="mt-3" label="Blur" value={bg.blur} min={0} max={60} onChange={(v) => setBg({ ...bg, blur: v }, "bgblur")} />
         )}
       </Section>
+
+      <PhotoBackgrounds current={bg.type === "image" ? bg.src : null} onPick={(src) => setBg({ type: "image", src, blur: bg.type === "image" ? bg.blur : 0 })} />
 
       <Section
         title="Magic"
