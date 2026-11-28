@@ -65,10 +65,4 @@ export const FRAME_LOOKS: Partial<Record<FrameKind, FrameLook>> = {
   "browser-dark": { body: "#232326", border: "rgba(255,255,255,0.08)", text: "#a1a1aa", field: "#141416", dots: DOTS },
   "macos-light": { body: "#ececed", border: "rgba(0,0,0,0.08)", text: "#4b4b50", field: "transparent", dots: DOTS },
   "macos-dark": { body: "#2a2a2d", border: "rgba(255,255,255,0.08)", text: "#d4d4d8", field: "transparent", dots: DOTS },
-  iphone: { body: "#1c1c1e", border: "#6e6e73", text: "", field: "#000000", dots: DOTS },
-  ipad: { body: "#1c1c1e", border: "#5a5a5f", text: "", field: "#000000", dots: DOTS },
-  macbook: { body: "#0d0d0f", border: "#2c2c30", text: "", field: "#000000", dots: DOTS },
 };
-
-/** Macbook base (deck) colours. */
-export const MACBOOK_DECK = { top: "#c9cacd", bottom: "#8e8f93", notch: "#a7a8ac" };

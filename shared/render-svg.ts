@@ -4,7 +4,7 @@
 // Coordinates: the background is drawn in output px (scene.width x height);
 // everything else is drawn in reference px (1000-wide canvas, see unit()) inside
 // one scale(u) group, which is how layoutItem/frameInsets express geometry.
-import { FRAME_LOOKS, MACBOOK_DECK, SHADOWS, STYLE_LOOKS, type FrameLook } from "./visuals";
+import { FRAME_LOOKS, SHADOWS, STYLE_LOOKS, type FrameLook } from "./visuals";
 import {
   REFERENCE_WIDTH,
   layoutItem,
@@ -255,28 +255,23 @@ function renderItem(raw: MockupItem, scene: Scene, opts: RenderSvgOptions, ids: 
   const oy = L.cy - L.outerH / 2;
 
   // Silhouettes (local coords) used for the shadow.
-  const silhouettes: string[] = [rrect(0, 0, L.outerW, L.outerH, outerCorners(item, L))];
-  if (item.frame === "macbook") silhouettes.push(macbookDeckPath(L));
+  const silhouettes: string[] = L.device
+    ? L.device.art.silhouettes.map((q) => rrect(q.x * L.device!.k, q.y * L.device!.k, q.w * L.device!.k, q.h * L.device!.k, q.r * L.device!.k))
+    : [rrect(0, 0, L.outerW, L.outerH, L.insets.outerRadius)];
 
   const shadow = renderShadow(item, L, silhouettes, opts, ids, defs);
-  const chrome = renderChrome(item, L, img, ids, defs);
+  const chrome = L.device ? deviceFrame(L, img, ids, defs) : renderChrome(item, L, img, ids, defs);
 
-  // Tilt about the item's visual centre (macbook: lid + deck together).
+  // Tilt about the item's centre.
   const [a, b, c, d] = tiltMatrix(item.tilt);
-  const Cx = item.x * REFERENCE_WIDTH;
-  const Cy = L.cy + L.baseH / 2;
+  const Cx = L.cx;
+  const Cy = L.cy;
   const e = Cx - (a * Cx + c * Cy);
   const f = Cy - (b * Cx + d * Cy);
   const isIdentity = Math.abs(a - 1) < 1e-6 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6 && Math.abs(d - 1) < 1e-6;
   const tilt = isIdentity ? "" : ` transform="matrix(${n(a)} ${n(b)} ${n(c)} ${n(d)} ${n(e)} ${n(f)})"`;
 
   return `<g${tilt}><g transform="translate(${n(ox)} ${n(oy)})">${shadow}${chrome}</g></g>`;
-}
-
-function outerCorners(item: MockupItem, L: ItemLayout): [number, number, number, number] {
-  const R = L.insets.outerRadius;
-  if (item.frame === "macbook") return [R, R, R * 0.25, R * 0.25];
-  return [R, R, R, R];
 }
 
 function renderShadow(item: MockupItem, L: ItemLayout, silhouettes: string[], opts: RenderSvgOptions, ids: Ids, defs: string[]): string {
@@ -307,14 +302,21 @@ function renderShadow(item: MockupItem, L: ItemLayout, silhouettes: string[], op
     const s = layer.spread;
     const pad = std * 3 + Math.abs(s) + 4;
     const id = ids.next("sh");
-    const w = L.outerW + (item.frame === "macbook" ? L.outerW * 0.2 : 0);
-    const x0 = (L.outerW - w) / 2;
     defs.push(
-      `<filter id="${id}" filterUnits="userSpaceOnUse" x="${n(x0 - pad + layer.dx)}" y="${n(-pad + layer.dy)}" width="${n(w + pad * 2)}" height="${n(L.outerH + L.baseH + pad * 2)}" color-interpolation-filters="sRGB">` +
+      `<filter id="${id}" filterUnits="userSpaceOnUse" x="${n(-pad + layer.dx)}" y="${n(-pad + layer.dy)}" width="${n(L.outerW + pad * 2)}" height="${n(L.outerH + pad * 2)}" color-interpolation-filters="sRGB">` +
         `<feGaussianBlur stdDeviation="${n(std)}"/></filter>`,
     );
+    // Spread grows the main silhouette (CSS box-shadow spread); extra silhouettes (laptop deck, stand, band) cast as-is.
+    const R = L.device ? L.device.art.silhouettes[0].r * L.device.k : L.insets.outerRadius;
+    const main = L.device
+      ? (() => {
+          const q = L.device!.art.silhouettes[0];
+          const k = L.device!.k;
+          return rrect(q.x * k - s, q.y * k - s, q.w * k + s * 2, q.h * k + s * 2, Math.max(0, R + s));
+        })()
+      : rrect(-s, -s, L.outerW + s * 2, L.outerH + s * 2, Math.max(0, R + s));
     const shapes =
-      `<path d="${rrect(-s, -s, L.outerW + s * 2, L.outerH + s * 2, outerCorners(item, L).map((r) => Math.max(0, r + s)) as [number, number, number, number])}"/>` +
+      `<path d="${main}"/>` +
       silhouettes
         .slice(1)
         .map((p) => `<path d="${p}"/>`)
@@ -337,24 +339,26 @@ function renderChrome(item: MockupItem, L: ItemLayout, img: SvgImage | undefined
     case "macos-light":
     case "macos-dark":
       return browserFrame(item, L, img, FRAME_LOOKS[item.frame]!, ids, defs, false);
-    case "iphone":
-      return phoneFrame(item, L, img, ids, defs);
-    case "ipad":
-      return tabletFrame(item, L, img, ids, defs);
-    case "macbook":
-      return laptopFrame(item, L, img, ids, defs);
     default:
       return bareFrame(item, L, img, ids, defs);
   }
 }
 
+/** Catalogue device: body under the screen, cutouts over it (same art as the editor). */
+function deviceFrame(L: ItemLayout, img: SvgImage | undefined, ids: Ids, defs: string[]): string {
+  const { art, k } = L.device!;
+  const g = (markup: string) => `<g transform="scale(${n(k)})">${markup}</g>`;
+  const clip = rrect(L.contentX, L.contentY, L.contentW, L.contentH, L.contentRadius);
+  return g(art.under) + screen(L, img, clip, ids, defs, true, "xMidYMin") + (art.over ? g(art.over) : "");
+}
+
 /** The screenshot (or placeholder) clipped to a path, in local coords. */
-function screen(L: ItemLayout, img: SvgImage | undefined, clipD: string, ids: Ids, defs: string[], dark = true): string {
+function screen(L: ItemLayout, img: SvgImage | undefined, clipD: string, ids: Ids, defs: string[], dark = true, align = "xMidYMid"): string {
   const id = ids.next("clip");
   defs.push(`<clipPath id="${id}"><path d="${clipD}"/></clipPath>`);
   const { contentX: x, contentY: y, contentW: w, contentH: h } = L;
   if (img) {
-    return `<g clip-path="url(#${id})"><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${dark ? "#0b0b0c" : "#ffffff"}"/><image href="${escapeXml(img.dataUrl)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"/></g>`;
+    return `<g clip-path="url(#${id})"><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${dark ? "#0b0b0c" : "#ffffff"}"/><image href="${escapeXml(img.dataUrl)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="${align} slice"/></g>`;
   }
   return `<g clip-path="url(#${id})">${placeholder(x, y, w, h, ids, defs)}</g>`;
 }
@@ -380,7 +384,7 @@ function placeholder(x: number, y: number, w: number, h: number, ids: Ids, defs:
   return (
     `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="url(#${g})"/>` +
     icon +
-    `<text x="${n(cx)}" y="${n(cy + fs * 0.9)}" text-anchor="middle" font-family="Inter" font-size="${n(fs)}" font-weight="500" fill="#ffffff" fill-opacity="0.5">Drop or Paste</text>`
+    (w < 160 ? "" : `<text x="${n(cx)}" y="${n(cy + fs * 0.9)}" text-anchor="middle" font-family="Inter" font-size="${n(fs)}" font-weight="500" fill="#ffffff" fill-opacity="0.5">Drop or Paste</text>`)
   );
 }
 
@@ -495,134 +499,6 @@ function browserFrame(
   // Top highlight + hairline border.
   if (dark) out.push(`<path d="${rrect(1, 1, W - 2, bar, [R - 1, R - 1, 0, 0])}" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1"/>`);
   out.push(`<path d="${rrect(0.5, 0.5, W - 1, H - 1, R - 0.5)}" fill="none" stroke="${look.border}" stroke-width="1"/>`);
-  return out.join("");
-}
-
-function phoneFrame(_item: MockupItem, L: ItemLayout, img: SvgImage | undefined, ids: Ids, defs: string[]): string {
-  const look = FRAME_LOOKS.iphone!;
-  const W = L.outerW;
-  const H = L.outerH;
-  const R = L.insets.outerRadius;
-  const b = L.insets.left;
-  const edge = Math.max(1.5, b * 0.2);
-  const landscape = L.contentW > L.contentH;
-  const ti = ids.next("ti");
-  defs.push(
-    `<linearGradient id="${ti}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a9aa0"/><stop offset="0.3" stop-color="${look.border}"/><stop offset="0.55" stop-color="#4a4a4f"/><stop offset="0.8" stop-color="${look.border}"/><stop offset="1" stop-color="#a5a5ab"/></linearGradient>`,
-  );
-  const out: string[] = [];
-  // Side buttons (behind the body).
-  const btn = (x: number, y: number, w: number, h: number) => `<path d="${rrect(x, y, w, h, Math.min(w, h) / 2)}" fill="url(#${ti})"/>`;
-  const bw = edge * 1.6;
-  if (!landscape) {
-    out.push(btn(-bw * 0.55, H * 0.16, bw, H * 0.045));
-    out.push(btn(-bw * 0.55, H * 0.235, bw, H * 0.075));
-    out.push(btn(-bw * 0.55, H * 0.33, bw, H * 0.075));
-    out.push(btn(W - bw * 0.45, H * 0.26, bw, H * 0.115));
-  } else {
-    out.push(btn(W * 0.16, -bw * 0.55, W * 0.045, bw));
-    out.push(btn(W * 0.235, -bw * 0.55, W * 0.075, bw));
-    out.push(btn(W * 0.33, -bw * 0.55, W * 0.075, bw));
-    out.push(btn(W * 0.26, H - bw * 0.45, W * 0.115, bw));
-  }
-  out.push(`<path d="${rrect(0, 0, W, H, R)}" fill="url(#${ti})"/>`);
-  out.push(`<path d="${rrect(edge, edge, W - edge * 2, H - edge * 2, R - edge)}" fill="#050506"/>`);
-  out.push(`<path d="${rrect(edge * 1.5, edge * 1.5, W - edge * 3, H - edge * 3, R - edge * 1.5)}" fill="none" stroke="${look.body}" stroke-width="${n(edge)}"/>`);
-  out.push(screen(L, img, rrect(L.contentX, L.contentY, L.contentW, L.contentH, L.contentRadius), ids, defs));
-  // Dynamic island.
-  const short = Math.min(L.contentW, L.contentH);
-  const iw = short * 0.3;
-  const ih = short * 0.088;
-  const gap = short * 0.03;
-  if (!landscape) {
-    const ix = L.contentX + (L.contentW - iw) / 2;
-    const iy = L.contentY + gap;
-    out.push(`<path d="${rrect(ix, iy, iw, ih, ih / 2)}" fill="#000000"/>`);
-    out.push(`<circle cx="${n(ix + iw - ih / 2)}" cy="${n(iy + ih / 2)}" r="${n(ih * 0.2)}" fill="#141826"/>`);
-    out.push(`<circle cx="${n(ix + iw - ih / 2 - ih * 0.06)}" cy="${n(iy + ih / 2 - ih * 0.06)}" r="${n(ih * 0.06)}" fill="#3b4560"/>`);
-  } else {
-    const ix = L.contentX + gap;
-    const iy = L.contentY + (L.contentH - iw) / 2;
-    out.push(`<path d="${rrect(ix, iy, ih, iw, ih / 2)}" fill="#000000"/>`);
-    out.push(`<circle cx="${n(ix + ih / 2)}" cy="${n(iy + ih / 2)}" r="${n(ih * 0.2)}" fill="#141826"/>`);
-  }
-  out.push(`<path d="${rrect(0.5, 0.5, W - 1, H - 1, R - 0.5)}" fill="none" stroke="#000000" stroke-opacity="0.35" stroke-width="1"/>`);
-  return out.join("");
-}
-
-function tabletFrame(_item: MockupItem, L: ItemLayout, img: SvgImage | undefined, ids: Ids, defs: string[]): string {
-  const look = FRAME_LOOKS.ipad!;
-  const W = L.outerW;
-  const H = L.outerH;
-  const R = L.insets.outerRadius;
-  const b = L.insets.left;
-  const edge = Math.max(1.5, b * 0.12);
-  const al = ids.next("al");
-  defs.push(
-    `<linearGradient id="${al}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a7a80"/><stop offset="0.4" stop-color="${look.border}"/><stop offset="1" stop-color="#3c3c40"/></linearGradient>`,
-  );
-  const landscape = L.contentW > L.contentH;
-  const out: string[] = [];
-  out.push(`<path d="${rrect(0, 0, W, H, R)}" fill="url(#${al})"/>`);
-  out.push(`<path d="${rrect(edge, edge, W - edge * 2, H - edge * 2, R - edge)}" fill="#0a0a0b"/>`);
-  out.push(screen(L, img, rrect(L.contentX, L.contentY, L.contentW, L.contentH, L.contentRadius), ids, defs));
-  const cr = Math.max(1, b * 0.13);
-  const [cx, cy] = landscape ? [W / 2, b / 2 + edge / 2] : [W / 2, b / 2 + edge / 2];
-  out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(cr)}" fill="#16181f"/><circle cx="${n(cx)}" cy="${n(cy)}" r="${n(cr * 0.45)}" fill="#2a3350"/>`);
-  out.push(`<path d="${rrect(0.5, 0.5, W - 1, H - 1, R - 0.5)}" fill="none" stroke="#000000" stroke-opacity="0.35" stroke-width="1"/>`);
-  return out.join("");
-}
-
-function macbookDeckPath(L: ItemLayout): string {
-  const W = L.outerW;
-  const dw = W * 1.16;
-  const x0 = (W - dw) / 2;
-  const y0 = L.outerH;
-  const h = L.baseH;
-  const r = h * 0.9;
-  return (
-    `M${n(x0)},${n(y0)}H${n(x0 + dw)}V${n(y0 + h * 0.42)}` +
-    `C${n(x0 + dw)},${n(y0 + h * 0.8)} ${n(x0 + dw - r * 0.6)},${n(y0 + h)} ${n(x0 + dw - r * 1.6)},${n(y0 + h)}` +
-    `H${n(x0 + r * 1.6)}` +
-    `C${n(x0 + r * 0.6)},${n(y0 + h)} ${n(x0)},${n(y0 + h * 0.8)} ${n(x0)},${n(y0 + h * 0.42)}Z`
-  );
-}
-
-function laptopFrame(item: MockupItem, L: ItemLayout, img: SvgImage | undefined, ids: Ids, defs: string[]): string {
-  const look = FRAME_LOOKS.macbook!;
-  const W = L.outerW;
-  const H = L.outerH;
-  const R = L.insets.outerRadius;
-  const out: string[] = [];
-  const lid = outerCorners(item, L);
-
-  // Deck (base) first so the lid's bottom edge sits on it.
-  const dk = ids.next("deck");
-  defs.push(
-    `<linearGradient id="${dk}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${MACBOOK_DECK.top}"/><stop offset="0.35" stop-color="#b4b5b9"/><stop offset="1" stop-color="${MACBOOK_DECK.bottom}"/></linearGradient>`,
-  );
-  const dw = W * 1.16;
-  const dx0 = (W - dw) / 2;
-  out.push(`<path d="${macbookDeckPath(L)}" fill="url(#${dk})"/>`);
-  // Edge highlight + thumb notch.
-  out.push(`<rect x="${n(dx0)}" y="${n(H)}" width="${n(dw)}" height="${n(Math.max(0.6, L.baseH * 0.06))}" fill="#ffffff" fill-opacity="0.7"/>`);
-  const nw = dw * 0.13;
-  const nh = L.baseH * 0.34;
-  out.push(`<path d="${rrect(W / 2 - nw / 2, H, nw, nh, [0, 0, nh * 0.9, nh * 0.9])}" fill="${MACBOOK_DECK.notch}"/>`);
-  out.push(`<path d="${rrect(W / 2 - nw / 2, H, nw, nh, [0, 0, nh * 0.9, nh * 0.9])}" fill="none" stroke="#000" stroke-opacity="0.08" stroke-width="0.6"/>`);
-
-  // Lid.
-  out.push(`<path d="${rrect(0, 0, W, H, lid)}" fill="${look.body}"/>`);
-  out.push(`<path d="${rrect(0.75, 0.75, W - 1.5, H - 1.5, lid.map((r) => Math.max(0, r - 0.75)) as [number, number, number, number])}" fill="none" stroke="${look.border}" stroke-width="1.5"/>`);
-  out.push(screen(L, img, rrect(L.contentX, L.contentY, L.contentW, L.contentH, [L.contentRadius * 2, L.contentRadius * 2, L.contentRadius, L.contentRadius]), ids, defs));
-  // Camera notch dipping into the screen.
-  const notchW = L.contentW * 0.1;
-  const notchH = L.contentY + L.contentH * 0.028;
-  const nr = notchH * 0.32;
-  out.push(`<path d="${rrect(W / 2 - notchW / 2, 0, notchW, notchH, [0, 0, nr, nr])}" fill="${look.body}"/>`);
-  out.push(`<circle cx="${n(W / 2)}" cy="${n(L.contentY * 0.5)}" r="${n(Math.max(0.8, L.contentY * 0.16))}" fill="#1c1d24"/>`);
-  // Hinge shadow line where lid meets deck.
-  out.push(`<rect x="${n(R)}" y="${n(H - 0.8)}" width="${n(W - R * 2)}" height="1.6" fill="#000" fill-opacity="0.35"/>`);
   return out.join("");
 }
 

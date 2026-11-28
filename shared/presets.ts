@@ -154,9 +154,6 @@ export const FRAME_PRESETS: FramePreset[] = [
   { id: "browser-dark", name: "Browser", hint: "Dark", category: "Essentials" },
   { id: "macos-light", name: "Window", hint: "Light", category: "Essentials" },
   { id: "macos-dark", name: "Window", hint: "Dark", category: "Essentials" },
-  { id: "iphone", name: "iPhone", hint: "Pro, titanium", category: "Phones" },
-  { id: "ipad", name: "iPad", hint: "Pro, space black", category: "Tablets" },
-  { id: "macbook", name: "MacBook", hint: "Pro, space black", category: "Laptops" },
 ];
 
 export const STYLE_PRESETS: { id: StyleKind; name: string }[] = [

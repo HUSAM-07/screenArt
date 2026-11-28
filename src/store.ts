@@ -120,7 +120,7 @@ export function useEditor() {
         commit(
           (s) => {
             const base = s.items.find((i) => i.id === selectedIdRef.current) ?? s.items[0] ?? defaultItem();
-            const item = defaultItem({ frame: base.frame, style: base.style, radius: base.radius, shadow: base.shadow, url: base.url, ...partial, id });
+            const item = defaultItem({ frame: base.frame, frameColor: base.frameColor, landscape: base.landscape, style: base.style, radius: base.radius, shadow: base.shadow, url: base.url, ...partial, id });
             const items = [...s.items, item];
             // Auto-arrange so a new screenshot never lands on top of the others.
             const layout = LAYOUT_PRESETS.find((l) => l.count === items.length);

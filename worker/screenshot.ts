@@ -1,6 +1,7 @@
 // Live website capture with Cloudflare Browser Rendering (@cloudflare/puppeteer).
 import puppeteer from "@cloudflare/puppeteer";
-import type { FrameKind } from "@shared/scene";
+import { deviceViewport } from "@shared/devices";
+import { normalizeFrame, type FrameKind } from "@shared/scene";
 import { UserError } from "./config";
 import { assertPublicUrl, toLoadedImage, type LoadedImage } from "./images";
 
@@ -14,25 +15,11 @@ export interface CaptureOptions {
   delayMs?: number;
 }
 
-export interface Viewport {
-  width: number;
-  height: number;
-  deviceScaleFactor: number;
-  mobile: boolean;
-}
+export type { Viewport } from "@shared/devices";
 
-/** Sensible capture viewport for the device frame the screenshot will sit in. */
-export function viewportForFrame(frame: FrameKind | undefined): Viewport {
-  switch (frame) {
-    case "iphone":
-      return { width: 393, height: 852, deviceScaleFactor: 3, mobile: true };
-    case "ipad":
-      return { width: 834, height: 1194, deviceScaleFactor: 2, mobile: true };
-    case "macbook":
-      return { width: 1512, height: 945, deviceScaleFactor: 1.5, mobile: false };
-    default:
-      return { width: 1440, height: 900, deviceScaleFactor: 1.5, mobile: false };
-  }
+/** Capture viewport matching the device frame the screenshot will sit in (desktop for windows). */
+export function viewportForFrame(frame: FrameKind | undefined, landscape = false) {
+  return deviceViewport(normalizeFrame(frame), landscape) ?? { width: 1440, height: 900, deviceScaleFactor: 1.5, mobile: false };
 }
 
 const MOBILE_UA =

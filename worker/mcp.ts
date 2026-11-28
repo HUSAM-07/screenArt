@@ -2,6 +2,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { DEVICE_CATALOGUE } from "@shared/devices";
+import { normalizeFrame } from "@shared/scene";
 import { ALL_BACKGROUNDS, FRAME_PRESETS, LAYOUT_PRESETS, SHADOW_PRESETS, SIZE_PRESETS, SOLID_PRESETS, STYLE_PRESETS } from "@shared/presets";
 import type { Scene } from "@shared/scene";
 import { z } from "zod";
@@ -32,7 +34,7 @@ Typical flow: create_mockup with website_url (captures the page for you) or imag
 - Full control (positions, several texts, custom gradients): create_mockup_from_scene with scene JSON (the same format the editor uses).
 - list_presets shows every background, size, frame, style, shadow and layout id.
 
-Good defaults: background "sunset"/"aurora"/"midnight"/"peach", frame "browser-dark" for websites, "iphone" for mobile screenshots, size "16:9" or "x-post" for social, "ig-story" for stories.`;
+Good defaults: background "sunset"/"aurora"/"midnight"/"peach", frame "browser-dark" for websites, "iphone-17-pro" for mobile screenshots, "macbook-pro-14" for desktop apps, size "16:9" or "x-post" for social, "ig-story" for stories.`;
 
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -47,8 +49,10 @@ const styleParams = {
   frame: frameKind
     .optional()
     .describe(
-      'Device/window frame: none (bare screenshot), browser-light, browser-dark, macos-light, macos-dark (window without URL bar), iphone, ipad, macbook. Default: "browser-dark" for website_url, else "none".',
+      `Device or window frame. Windows: none (bare screenshot), browser-light, browser-dark, macos-light, macos-dark. Devices: ${DEVICE_CATALOGUE.map((d) => d.id).join(", ")} (iphone/ipad/macbook also work as aliases). Default: "browser-dark" for website_url, else "none".`,
     ),
+  frame_color: z.string().max(40).optional().describe("Device colour id, e.g. cosmic-orange for iphone-17-pro (list_presets shows each device's colours). Default: the device's first colour."),
+  landscape: z.boolean().optional().describe("Turn a phone or tablet on its side (website captures use the landscape viewport)."),
   background: z
     .string()
     .max(40)
@@ -84,8 +88,8 @@ const styleParams = {
 
 const captureParams = {
   dark_mode: z.boolean().optional().describe("For website_url: capture with prefers-color-scheme: dark."),
-  viewport_width: z.number().int().min(320).max(2560).optional().describe("For website_url: browser viewport width in CSS px. Default fits the frame (1440 desktop, 393 iphone, 834 ipad)."),
-  viewport_height: z.number().int().min(320).max(2560).optional().describe("For website_url: viewport height in CSS px. Default 900 desktop, 852 iphone."),
+  viewport_width: z.number().int().min(320).max(2560).optional().describe("For website_url: browser viewport width in CSS px. Default: the device's native viewport (1440 for windows)."),
+  viewport_height: z.number().int().min(320).max(2560).optional().describe("For website_url: viewport height in CSS px. Default: the device's native viewport (900 for windows)."),
 };
 
 const sourceParams = {
@@ -186,6 +190,7 @@ function createServer(ctx: Ctx): McpServer {
         const frame = args.frame ?? (args.website_url ? "browser-dark" : "none");
         const source = await acquireSource(ctx, args, {
           frame,
+          landscape: args.landscape,
           dark: args.dark_mode,
           width: args.viewport_width,
           height: args.viewport_height,
@@ -225,12 +230,12 @@ function createServer(ctx: Ctx): McpServer {
         const defaultFrame = args.frame ?? (args.images.some((i) => i.website_url) ? "browser-dark" : "none");
         const sources = await Promise.all(
           args.images.map((input, i) =>
-            acquireSource(ctx, input, { frame: input.frame ?? defaultFrame, dark: args.dark_mode, width: args.viewport_width, height: args.viewport_height }, `Image ${i + 1}`),
+            acquireSource(ctx, input, { frame: input.frame ?? defaultFrame, landscape: args.landscape, dark: args.dark_mode, width: args.viewport_width, height: args.viewport_height }, `Image ${i + 1}`),
           ),
         );
         const scene = buildScene(sources, flat(args), defaultFrame);
         args.images.forEach((input, i) => {
-          if (input.frame) scene.items[i].frame = input.frame;
+          if (input.frame) scene.items[i].frame = normalizeFrame(input.frame);
           if (input.url_text) scene.items[i].url = input.url_text;
         });
         const r = await produceMockup(ctx, scene, { scale: args.scale, images: sourcesToImages(sources), previewUnder: MAX_INLINE_IMAGE_BYTES });
@@ -317,6 +322,7 @@ function createServer(ctx: Ctx): McpServer {
         solid_colors: SOLID_PRESETS,
         sizes: SIZE_PRESETS.map((s) => ({ id: s.id, name: `${s.group} ${s.label}`, width: s.width, height: s.height })),
         frames: FRAME_PRESETS.map((f) => ({ id: f.id, name: `${f.name} (${f.hint})`, category: f.category })),
+        devices: DEVICE_CATALOGUE.map((d) => ({ id: d.id, name: d.name, category: d.category, landscape: d.rotatable, colors: d.colors.map((c) => c.id) })),
         styles: STYLE_PRESETS,
         shadows: SHADOW_PRESETS,
         layouts: LAYOUT_PRESETS.map((l) => ({ id: l.id, name: l.name, items: l.count })),
@@ -325,6 +331,7 @@ function createServer(ctx: Ctx): McpServer {
         `Backgrounds: ${data.backgrounds.map((b) => b.id).join(", ")}, transparent, or any hex colour`,
         `Sizes: ${data.sizes.map((s) => `${s.id} (${s.width}x${s.height})`).join(", ")}, or WIDTHxHEIGHT`,
         `Frames: ${data.frames.map((f) => `${f.id} — ${f.name}`).join("; ")}`,
+        `Devices (frame id: colours): ${data.devices.map((d) => `${d.id}: ${d.colors.join("/")}`).join("; ")}`,
         `Styles: ${data.styles.map((s) => s.id).join(", ")}`,
         `Shadows: ${data.shadows.map((s) => s.id).join(", ")}`,
         `Layouts: ${data.layouts.map((l) => `${l.id} (${l.items})`).join(", ")}`,

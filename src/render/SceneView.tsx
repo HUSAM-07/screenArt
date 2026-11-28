@@ -1,6 +1,6 @@
 import { forwardRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { drawOrder, layoutItem, REFERENCE_WIDTH, type Background, type MockupItem, type Scene, type TextItem } from "@shared/scene";
-import { FRAME_LOOKS, MACBOOK_DECK, SHADOWS, STYLE_LOOKS } from "@shared/visuals";
+import { FRAME_LOOKS, SHADOWS, STYLE_LOOKS } from "@shared/visuals";
 import { rgba } from "@/lib/image";
 
 // Renders a Scene to DOM at the 1000px reference width. Callers scale it with
@@ -119,7 +119,6 @@ function ItemView({ item, scene, adaptiveColor, selected, interactive, compact, 
   const { rotateX, rotateY, rotateZ } = item.tilt;
   const tilted = rotateX || rotateY || rotateZ;
   const shadow = shadowCss(item, adaptiveColor);
-  const isDevice = item.frame === "iphone" || item.frame === "ipad" || item.frame === "macbook";
   const look = FRAME_LOOKS[item.frame];
   const style = STYLE_LOOKS[item.style];
 
@@ -148,40 +147,46 @@ function ItemView({ item, scene, adaptiveColor, selected, interactive, compact, 
     body.backdropFilter = "blur(12px) saturate(1.4)";
   }
 
+  const handlers = interactive && onPointerDown ? (e: ReactPointerEvent) => onPointerDown(item, e) : undefined;
+  const content = item.src ? (
+    <img src={item.src} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: L.device ? "top" : undefined, display: "block" }} />
+  ) : (
+    <Placeholder compact={compact} onClick={onPlaceholderClick ? () => onPlaceholderClick(item) : undefined} w={L.contentW} />
+  );
+
+  if (L.device) {
+    const { art, k } = L.device;
+    const svg = (html: string) => (
+      <svg width={L.outerW} height={L.outerH} viewBox={`0 0 ${art.w} ${art.h}`} style={{ position: "absolute", inset: 0, overflow: "visible", pointerEvents: "none" }} dangerouslySetInnerHTML={{ __html: html }} />
+    );
+    return (
+      <div style={outer} onPointerDown={handlers}>
+        {art.silhouettes.map((s, i) => (
+          <div key={i} style={{ position: "absolute", left: s.x * k, top: s.y * k, width: s.w * k, height: s.h * k, borderRadius: s.r * k, boxShadow: shadow, outline: selected && i === 0 ? "2px solid rgba(59,130,246,0.9)" : undefined, outlineOffset: 6 }} />
+        ))}
+        {svg(art.under)}
+        <div style={{ position: "absolute", left: L.contentX, top: L.contentY, width: L.contentW, height: L.contentH, borderRadius: L.contentRadius, overflow: "hidden", background: "#000" }}>{content}</div>
+        {art.over && svg(art.over)}
+      </div>
+    );
+  }
+
   return (
-    <div style={outer} onPointerDown={interactive && onPointerDown ? (e) => onPointerDown(item, e) : undefined}>
-      {item.frame === "macbook" && <MacbookDeck width={L.outerW} height={L.baseH} top={L.outerH} />}
+    <div style={outer} onPointerDown={handlers}>
       <div style={body}>
-        {/* Device edge highlights */}
-        {isDevice && look && (
-          <div style={{ position: "absolute", inset: 0, borderRadius: L.insets.outerRadius, boxShadow: `inset 0 0 0 ${Math.max(1.5, L.contentW * 0.006)}px ${look.border}, inset 0 0 0 ${Math.max(3, L.contentW * 0.012)}px #000` }} />
-        )}
         {!look && style.stroke !== "transparent" && (
           <div style={{ position: "absolute", inset: 0, borderRadius: L.insets.outerRadius, boxShadow: `inset 0 0 0 1px ${style.stroke}` }} />
         )}
         {(item.frame.startsWith("browser") || item.frame.startsWith("macos")) && look && <WindowBar item={item} height={L.insets.top} look={look} />}
-        {look && !isDevice && <div style={{ position: "absolute", inset: 0, borderRadius: L.insets.outerRadius, boxShadow: `inset 0 0 0 1px ${look.border}`, pointerEvents: "none", zIndex: 2 }} />}
+        {look && <div style={{ position: "absolute", inset: 0, borderRadius: L.insets.outerRadius, boxShadow: `inset 0 0 0 1px ${look.border}`, pointerEvents: "none", zIndex: 2 }} />}
         <div
-          style={{ position: "absolute", left: L.contentX, top: L.contentY, width: L.contentW, height: L.contentH, borderRadius: look && !isDevice ? `0 0 ${L.insets.outerRadius}px ${L.insets.outerRadius}px` : L.contentRadius, overflow: "hidden", background: "#0f0f10" }}
+          style={{ position: "absolute", left: L.contentX, top: L.contentY, width: L.contentW, height: L.contentH, borderRadius: look ? `0 0 ${L.insets.outerRadius}px ${L.insets.outerRadius}px` : L.contentRadius, overflow: "hidden", background: "#0f0f10" }}
         >
-          {item.src ? (
-            <img src={item.src} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-          ) : (
-            <Placeholder compact={compact} onClick={onPlaceholderClick ? () => onPlaceholderClick(item) : undefined} w={L.contentW} />
-          )}
+          {content}
           {!look && style.innerStroke !== "transparent" && (
             <div style={{ position: "absolute", inset: 0, borderRadius: L.contentRadius, boxShadow: `inset 0 0 0 ${item.style.startsWith("inset") ? 2.5 : 1}px ${style.innerStroke}`, pointerEvents: "none" }} />
           )}
         </div>
-        {item.frame === "iphone" && (
-          <div style={{ position: "absolute", left: "50%", top: L.contentY + L.contentW * 0.03, width: L.contentW * 0.31, height: L.contentW * 0.092, transform: "translateX(-50%)", borderRadius: 999, background: "#000" }} />
-        )}
-        {item.frame === "ipad" && (
-          <div style={{ position: "absolute", left: "50%", top: L.insets.top / 2, width: L.insets.top * 0.28, height: L.insets.top * 0.28, transform: "translate(-50%,-50%)", borderRadius: 999, background: "#2a2a2e" }} />
-        )}
-        {item.frame === "macbook" && (
-          <div style={{ position: "absolute", left: "50%", top: 0, width: L.contentW * 0.11, height: L.insets.top * 0.95, transform: "translateX(-50%)", borderRadius: `0 0 ${L.insets.top * 0.4}px ${L.insets.top * 0.4}px`, background: look?.body }} />
-        )}
       </div>
     </div>
   );
@@ -204,16 +209,6 @@ function WindowBar({ item, height, look }: { item: MockupItem; height: number; l
         )}
         <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{item.url}</span>
       </div>
-    </div>
-  );
-}
-
-function MacbookDeck({ width, height, top }: { width: number; height: number; top: number }) {
-  const deckW = width * 1.16;
-  return (
-    <div style={{ position: "absolute", left: (width - deckW) / 2, top, width: deckW, height, transform: "translateZ(0)" }}>
-      <div style={{ position: "absolute", inset: 0, borderRadius: `${height * 0.12}px ${height * 0.12}px ${height * 0.9}px ${height * 0.9}px / ${height * 0.12}px ${height * 0.12}px ${height * 0.5}px ${height * 0.5}px`, background: `linear-gradient(180deg, ${MACBOOK_DECK.top} 0%, ${MACBOOK_DECK.top} 30%, ${MACBOOK_DECK.bottom} 100%)`, boxShadow: "0 18px 30px rgba(0,0,0,0.35)" }} />
-      <div style={{ position: "absolute", left: "50%", top: 0, width: deckW * 0.14, height: height * 0.32, transform: "translateX(-50%)", borderRadius: `0 0 ${height * 0.3}px ${height * 0.3}px`, background: MACBOOK_DECK.notch }} />
     </div>
   );
 }

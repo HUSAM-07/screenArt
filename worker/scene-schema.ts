@@ -1,11 +1,14 @@
 // Zod schema for (partial) Scene JSON coming from agents / the REST API.
 // Every field is optional: normalizeScene() + defaultItem()/defaultText() fill the rest.
+import { DEVICE_IDS, LEGACY_DEVICES } from "@shared/devices";
+import { WINDOW_FRAMES } from "@shared/scene";
 import { z } from "zod";
 
 const colorStr = z.string().max(64).describe('CSS colour, e.g. "#ff2d6f" or "rgba(255,255,255,0.8)".');
 const frac = (lo: number, hi: number) => z.number().min(lo).max(hi);
 
-export const frameKind = z.enum(["none", "browser-light", "browser-dark", "macos-light", "macos-dark", "iphone", "ipad", "macbook"]);
+/** Window frames, catalogue devices, and the legacy "iphone" / "ipad" / "macbook" aliases. */
+export const frameKind = z.enum([...WINDOW_FRAMES, ...DEVICE_IDS, ...Object.keys(LEGACY_DEVICES)] as [string, ...string[]]);
 export const styleKind = z.enum(["default", "glass-light", "glass-dark", "inset-light", "inset-dark", "outline", "bezel"]);
 export const shadowKind = z.enum(["none", "spread", "hug", "adaptive", "float"]);
 
@@ -52,6 +55,8 @@ export const itemSchema = z.object({
   naturalWidth: z.number().min(1).max(20000).optional().describe("Image pixel width (auto-detected from the image when rendering)."),
   naturalHeight: z.number().min(1).max(20000).optional(),
   frame: frameKind.optional(),
+  frameColor: z.string().max(40).optional().describe("Device colour id (see list_presets devices[].colors). Default: the device's first colour."),
+  landscape: z.boolean().optional().describe("Turn a phone or tablet on its side."),
   url: z.string().max(200).optional().describe("Text in the browser URL bar / window title."),
   style: styleKind.optional(),
   radius: z.number().min(0).max(200).optional().describe("Corner radius in px on a 1000px-wide reference canvas."),
