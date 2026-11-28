@@ -216,7 +216,7 @@ export default function App() {
   return (
     <div className="flex h-full gap-2 p-2">
       <div className="flex flex-col gap-2">
-        <div className="flex h-12 items-center gap-1.5 rounded-[18px] bg-panel px-1.5">
+        <div className="glass flex h-12 items-center gap-1.5 rounded-[20px] bg-panel px-1.5">
           <a href="/" className="flex h-9 items-center gap-2 rounded-xl px-2 hover:bg-white/[0.05]" title="screenArt">
             <img src="/favicon.svg" alt="" className="size-6" />
             <span className="text-[14px] font-semibold tracking-tight">screenArt</span>
@@ -241,7 +241,7 @@ export default function App() {
         />
       </div>
 
-      <main className="relative flex min-w-0 flex-1 flex-col rounded-[22px] bg-[#0a0a0a]">
+      <main className="relative flex min-w-0 flex-1 flex-col rounded-[20px] bg-stage">
         <div className="flex h-14 items-center gap-1 px-3">
           <button onClick={() => setDialog("agents")} className="flex h-8 items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500/15 via-pink-500/15 to-violet-500/15 px-3 text-[12px] text-pink-200 ring-1 ring-pink-400/20 transition hover:ring-pink-300/40">
             <Bot className="size-3.5" /> MCP for agents

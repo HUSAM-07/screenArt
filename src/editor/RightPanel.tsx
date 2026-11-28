@@ -22,7 +22,7 @@ export function RightPanel({ editor, adaptive, onExport, onShare }: Props) {
   const { scene } = editor;
 
   return (
-    <aside className="flex w-[232px] flex-none flex-col overflow-hidden rounded-[22px] bg-panel">
+    <aside className="glass flex w-[232px] flex-none flex-col overflow-hidden rounded-[20px] bg-panel">
       <div className="relative flex items-center gap-2 px-3 pt-3">
         <ShareButton onShare={onShare} />
         <button

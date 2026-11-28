@@ -3,6 +3,7 @@
 import { ALL_BACKGROUNDS, LAYOUT_PRESETS, SIZE_PRESETS, findBackground, findSize, type LayoutPreset } from "@shared/presets";
 import { backgroundLuminance } from "@shared/render-svg";
 import {
+  normalizeFrame,
   REFERENCE_WIDTH,
   defaultItem,
   defaultText,
@@ -20,6 +21,7 @@ import { UserError } from "./config";
 import { EXT, decodeImageData, loadImage, toLoadedImage, type LoadedImage } from "./images";
 import { loadSceneImages, renderPng } from "./render";
 import { captureWebsite, viewportForFrame } from "./screenshot";
+import { deviceInfo } from "@shared/devices";
 import { editorUrl, fileUrl, isOwnFileUrl, newId, putRenderFile, putScene } from "./storage";
 import type { SceneInput } from "./scene-schema";
 
@@ -47,6 +49,7 @@ export interface Source {
 
 export interface CaptureParams {
   frame?: FrameKind;
+  landscape?: boolean;
   dark?: boolean;
   width?: number;
   height?: number;
@@ -66,7 +69,7 @@ export async function acquireSource(ctx: Ctx, input: SourceInput, capture: Captu
   if (given > 1) throw new UserError(`${label}: provide only one of image_url, image_base64 or website_url.`);
 
   if (input.website_url) {
-    const vp = viewportForFrame(capture.frame);
+    const vp = viewportForFrame(capture.frame, capture.landscape);
     const shot = await captureWebsite(ctx.env, {
       url: input.website_url,
       width: capture.width ?? vp.width,
@@ -93,6 +96,8 @@ export async function acquireSource(ctx: Ctx, input: SourceInput, capture: Captu
 
 export interface FlatOptions {
   frame?: FrameKind;
+  frame_color?: string;
+  landscape?: boolean;
   background?: string;
   size?: string;
   layout?: string;
@@ -122,7 +127,8 @@ export function resolveBackground(id: string | undefined): Background {
 }
 
 export function resolveSize(id: string | undefined, frame: FrameKind | undefined, count: number): { width: number; height: number } {
-  const fallback = frame === "iphone" && count === 1 ? "4:5" : count >= 2 ? "16:9" : "4:3";
+  const cat = deviceInfo(normalizeFrame(frame))?.category;
+  const fallback = (cat === "phone" || cat === "watch") && count === 1 ? "4:5" : count >= 2 ? "16:9" : "4:3";
   const key = (id ?? fallback).trim();
   const m = /^(\d{2,5})\s*[x×]\s*(\d{2,5})$/i.exec(key);
   if (m) return { width: clampInt(Number(m[1]), 64, 8192), height: clampInt(Number(m[2]), 64, 8192) };
@@ -144,7 +150,8 @@ export function resolveLayout(id: string | undefined, count: number): LayoutPres
 }
 
 export function buildScene(sources: Source[], o: FlatOptions, defaultFrame: FrameKind): Scene {
-  const frame = o.frame ?? defaultFrame;
+  const frame = normalizeFrame(o.frame ?? defaultFrame);
+  const device = deviceInfo(frame);
   const { width, height } = resolveSize(o.size, frame, sources.length);
   const layout = resolveLayout(o.layout, sources.length);
   const background = resolveBackground(o.background);
@@ -156,10 +163,12 @@ export function buildScene(sources: Source[], o: FlatOptions, defaultFrame: Fram
       naturalWidth: s.img.w,
       naturalHeight: s.img.h,
       frame,
+      frameColor: o.frame_color ?? "",
+      landscape: o.landscape ?? false,
       url: o.url_text ?? s.urlText ?? "screenart.shipwith.si",
       style: o.style ?? "default",
       radius: o.radius ?? (frame === "none" ? 14 : 12),
-      shadow: { kind: o.shadow ?? (frame === "iphone" || frame === "macbook" ? "float" : "spread"), opacity: o.shadow_opacity ?? 40 },
+      shadow: { kind: o.shadow ?? (device ? "float" : "spread"), opacity: o.shadow_opacity ?? 40 },
       x: slot.x,
       y: slot.y,
       scale: slot.scale,

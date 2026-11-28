@@ -16,6 +16,7 @@ import {
   Trash2,
   Type,
   Laptop,
+  Watch,
   Globe,
   AppWindow,
   Square,
@@ -23,6 +24,9 @@ import {
 import type { Background, FrameKind, MockupItem, ShadowKind, StyleKind, TextItem } from "@shared/scene";
 import { FRAME_PRESETS, LINEAR_PRESETS, MESH_PRESETS, SHADOW_PRESETS, SOLID_PRESETS, STYLE_PRESETS, magicBackground } from "@shared/presets";
 import { STYLE_LOOKS } from "@shared/visuals";
+import { deviceColor, deviceInfo, type DeviceCategory } from "@shared/devices";
+import { DevicePicker } from "./DevicePicker";
+import { PhotoBackgrounds } from "./PhotoBackgrounds";
 import { backgroundStyle } from "@/render/SceneView";
 import { cn, ColorInput, Popover, PillSlider, Section, Segmented, Tile } from "@/components/ui";
 import type { Editor } from "@/store";
@@ -40,7 +44,7 @@ interface Props {
 
 export function LeftPanel({ editor, tab, setTab, palette, onPickImage, onPickBackgroundImage }: Props) {
   return (
-    <aside className="flex w-[232px] flex-none flex-col overflow-hidden rounded-[22px] bg-panel">
+    <aside className="glass flex w-[232px] flex-none flex-col overflow-hidden rounded-[20px] bg-panel">
       <div className="px-3 pt-3">
         <Segmented<LeftTab>
           value={tab}
@@ -64,16 +68,29 @@ export function LeftPanel({ editor, tab, setTab, palette, onPickImage, onPickBac
 // ---------------------------------------------------------------------------
 // Mockup tab
 
-const FRAME_ICON: Record<FrameKind, ReactNode> = {
-  none: <Square className="size-4" />,
-  "browser-light": <Globe className="size-4" />,
-  "browser-dark": <Globe className="size-4" />,
-  "macos-light": <AppWindow className="size-4" />,
-  "macos-dark": <AppWindow className="size-4" />,
-  iphone: <Smartphone className="size-4" />,
-  ipad: <Tablet className="size-4" />,
-  macbook: <Laptop className="size-4" />,
+const CATEGORY_ICON: Record<DeviceCategory, ReactNode> = {
+  phone: <Smartphone className="size-4" />,
+  tablet: <Tablet className="size-4" />,
+  laptop: <Laptop className="size-4" />,
+  desktop: <Monitor className="size-4" />,
+  watch: <Watch className="size-4" />,
 };
+
+function frameIcon(frame: FrameKind): ReactNode {
+  const d = deviceInfo(frame);
+  if (d) return CATEGORY_ICON[d.category];
+  if (frame.startsWith("browser")) return <Globe className="size-4" />;
+  if (frame.startsWith("macos")) return <AppWindow className="size-4" />;
+  return <Square className="size-4" />;
+}
+
+/** Name + hint for the current frame (device name + colour, or window preset). */
+function frameLabel(item: MockupItem): { name: string; hint: string } {
+  const d = deviceInfo(item.frame);
+  if (d) return { name: d.name, hint: deviceColor(item.frame, item.frameColor)!.name + (item.landscape && d.rotatable ? " · Landscape" : "") };
+  const f = FRAME_PRESETS.find((p) => p.id === item.frame) ?? FRAME_PRESETS[0];
+  return { name: f.name, hint: f.hint };
+}
 
 function MockupTab({ editor, onPickImage }: { editor: Editor; onPickImage: (id: string) => void }) {
   const item = editor.selected;
@@ -82,11 +99,14 @@ function MockupTab({ editor, onPickImage }: { editor: Editor; onPickImage: (id: 
   const setDeviceOpen = (open: boolean | ((o: boolean) => boolean), el?: HTMLElement) => {
     const next = typeof open === "function" ? open(deviceOpen) : open;
     if (!next || !el) return setDeviceAt(null);
-    const r = el.getBoundingClientRect();
-    setDeviceAt({ left: r.right + 14, top: Math.max(8, Math.min(r.top - 8, window.innerHeight - 520)) });
+    // Like shots.so: the picker opens over the left panel, under the tabs.
+    const panel = el.closest("aside")?.getBoundingClientRect() ?? el.getBoundingClientRect();
+    setDeviceAt({ left: panel.left + 6, top: panel.top + 64 });
   };
   if (!item) return null;
-  const frame = FRAME_PRESETS.find((f) => f.id === item.frame)!;
+  const frame = frameLabel(item);
+  const device = deviceInfo(item.frame);
+  const activeColor = device ? deviceColor(item.frame, item.frameColor)!.id : "";
   const hasChrome = item.frame !== "none";
   const set = (patch: Partial<MockupItem>, mk?: string) => editor.updateAllItems(patch, mk);
   const radiusPreset = item.radius <= 2 ? "sharp" : item.radius >= 36 ? "round" : "curved";
@@ -100,23 +120,51 @@ function MockupTab({ editor, onPickImage }: { editor: Editor; onPickImage: (id: 
             onClick={(e) => setDeviceOpen((o) => !o, e.currentTarget)}
             className="flex w-full items-center gap-3 rounded-xl bg-raised px-3 py-2.5 text-left transition-colors hover:bg-raised-2"
           >
-            <span className="flex size-8 items-center justify-center rounded-lg bg-white/[0.06] text-neutral-300">{FRAME_ICON[item.frame]}</span>
+            <span className="flex size-8 items-center justify-center rounded-lg bg-white/[0.06] text-neutral-300">{frameIcon(item.frame)}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-medium text-white">{frame.name}</span>
               <span className="block truncate text-[11px] text-neutral-500">{frame.hint}</span>
             </span>
             <ChevronsUpDown className="size-4 text-neutral-500" />
           </button>
-          <Popover open={deviceOpen} onClose={() => setDeviceOpen(false)} fixedAt={deviceAt} className="w-[420px]">
+          <Popover open={deviceOpen} onClose={() => setDeviceOpen(false)} fixedAt={deviceAt} className="w-[440px] p-3.5">
             <DevicePicker
               value={item.frame}
-              onPick={(f) => {
-                editor.updateItem(item.id, { frame: f });
+              color={activeColor}
+              onPick={(f, c) => {
+                const keep = !c && deviceInfo(f)?.colors.some((x) => x.id === activeColor);
+                editor.updateItem(item.id, { frame: f, frameColor: c ?? (keep ? activeColor : "") });
                 setDeviceOpen(false);
               }}
             />
           </Popover>
         </div>
+        {device && (
+          <div className="mt-2.5 flex items-center gap-3">
+            <div className="flex flex-1 flex-wrap gap-1.5">
+              {device.colors.map((c) => (
+                <button
+                  key={c.id}
+                  title={c.name}
+                  aria-label={c.name}
+                  onClick={() => editor.updateItem(item.id, { frameColor: c.id })}
+                  className={cn("size-6 rounded-full ring-offset-2 ring-offset-panel transition", activeColor === c.id ? "ring-2 ring-white/80" : "ring-1 ring-white/10 hover:ring-white/40")}
+                  style={{ background: `linear-gradient(135deg, ${c.body}, ${c.accent ?? c.body})` }}
+                />
+              ))}
+            </div>
+            {device.rotatable && (
+              <Segmented
+                value={item.landscape ? "landscape" : "portrait"}
+                onChange={(v) => editor.updateItem(item.id, { landscape: v === "landscape" })}
+                options={[
+                  { id: "portrait", label: "", icon: <Smartphone className="size-3.5" /> },
+                  { id: "landscape", label: "", icon: <Smartphone className="size-3.5 rotate-90" /> },
+                ]}
+              />
+            )}
+          </div>
+        )}
         {(item.frame.startsWith("browser") || item.frame.startsWith("macos")) && (
           <input
             value={item.url}
@@ -201,77 +249,6 @@ function MockupTab({ editor, onPickImage }: { editor: Editor; onPickImage: (id: 
   );
 }
 
-function DevicePicker({ value, onPick }: { value: FrameKind; onPick: (f: FrameKind) => void }) {
-  const cats = ["Essentials", "Phones", "Tablets", "Laptops"] as const;
-  return (
-    <div className="scroll-thin max-h-[60vh] overflow-y-auto">
-      {cats.map((cat) => (
-        <div key={cat} className="mb-3 last:mb-0">
-          <div className="mb-2 px-1 text-[12px] font-medium text-neutral-400">{cat}</div>
-          <div className="grid grid-cols-3 gap-2">
-            {FRAME_PRESETS.filter((f) => f.category === cat).map((f) => (
-              <button
-                key={f.id}
-                onClick={() => onPick(f.id)}
-                className={cn(
-                  "flex flex-col items-start gap-2 rounded-xl bg-raised p-2.5 text-left ring-1 ring-transparent transition hover:bg-raised-2",
-                  value === f.id && "ring-white/70",
-                )}
-              >
-                <DeviceThumb frame={f.id} />
-                <span>
-                  <span className="block text-[12.5px] font-medium text-white">{f.name}</span>
-                  <span className="block text-[11px] text-neutral-500">{f.hint}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function DeviceThumb({ frame }: { frame: FrameKind }) {
-  const screen = "linear-gradient(135deg,#ff7a1a,#ff1a8c 55%,#7b2bff)";
-  const dark = frame.endsWith("dark");
-  return (
-    <div className="flex h-[64px] w-full items-center justify-center rounded-lg bg-black/30">
-      {frame === "none" && <div className="h-9 w-14 rounded-md shadow-lg" style={{ background: screen }} />}
-      {(frame.startsWith("browser") || frame.startsWith("macos")) && (
-        <div className="w-16 overflow-hidden rounded-md shadow-lg" style={{ background: dark ? "#232326" : "#f3f3f4" }}>
-          <div className="flex h-2.5 items-center gap-[2px] px-1">
-            {["#ff5f57", "#febc2e", "#28c840"].map((c) => (
-              <span key={c} className="size-[3px] rounded-full" style={{ background: c }} />
-            ))}
-            {frame.startsWith("browser") && <span className="ml-2 h-[4px] w-6 rounded-sm" style={{ background: dark ? "#141416" : "#fff" }} />}
-          </div>
-          <div className="h-8" style={{ background: screen }} />
-        </div>
-      )}
-      {frame === "iphone" && (
-        <div className="relative h-[54px] w-[27px] rounded-[7px] bg-[#1c1c1e] p-[2px] ring-1 ring-neutral-500">
-          <div className="h-full w-full rounded-[5px]" style={{ background: screen }} />
-          <div className="absolute left-1/2 top-[4px] h-[3px] w-[9px] -translate-x-1/2 rounded-full bg-black" />
-        </div>
-      )}
-      {frame === "ipad" && (
-        <div className="h-[48px] w-[36px] rounded-[5px] bg-[#1c1c1e] p-[3px] ring-1 ring-neutral-600">
-          <div className="h-full w-full rounded-[2px]" style={{ background: screen }} />
-        </div>
-      )}
-      {frame === "macbook" && (
-        <div className="flex flex-col items-center">
-          <div className="h-[34px] w-[54px] rounded-t-[4px] bg-[#0d0d0f] p-[2px] ring-1 ring-neutral-700">
-            <div className="h-full w-full rounded-[1px]" style={{ background: screen }} />
-          </div>
-          <div className="h-[4px] w-[64px] rounded-b-[3px] bg-gradient-to-b from-neutral-300 to-neutral-500" />
-        </div>
-      )}
-    </div>
-  );
-}
-
 function StylePreview({ style }: { style: StyleKind }) {
   const look = STYLE_LOOKS[style];
   const ring = style === "glass-light" || style === "glass-dark" ? 5 : style === "bezel" ? 6 : style === "outline" ? 1.5 : 0;
@@ -350,6 +327,8 @@ function SlideTab({ editor, palette, onPickBackgroundImage }: { editor: Editor; 
           <PillSlider className="mt-3" label="Blur" value={bg.blur} min={0} max={60} onChange={(v) => setBg({ ...bg, blur: v }, "bgblur")} />
         )}
       </Section>
+
+      <PhotoBackgrounds current={bg.type === "image" ? bg.src : null} onPick={(src) => setBg({ type: "image", src, blur: bg.type === "image" ? bg.blur : 0 })} />
 
       <Section
         title="Magic"

@@ -14,6 +14,7 @@ import { ingestScene, storeImage } from "./mockup";
 import { renderPng } from "./render";
 import { sceneSchema } from "./scene-schema";
 import { captureWebsite } from "./screenshot";
+import { unsplashRoutes } from "./unsplash";
 import { CONTENT_TYPES, FILE_RE, SCENE_ID_RE, editorUrl, getRenderFile, getScene, newId, putScene } from "./storage";
 
 const app = new Hono<AppEnv>();
@@ -126,6 +127,8 @@ app.post("/api/capture", async (c) => {
   const url = await storeImage({ env: c.env, origin: originOf(c.req.raw) }, shot);
   return c.json({ url, width: shot.w, height: shot.h, source: shot.url }, 201);
 });
+
+app.route("/api/unsplash", unsplashRoutes);
 
 // ---------------------------------------------------------------------------
 // Public files
