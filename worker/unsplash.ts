@@ -16,12 +16,16 @@ export const PHOTO_CATEGORIES = {
   cosmic: "nebula galaxy space",
   texture: "texture paper abstract",
   architecture: "minimal architecture",
+  /** Calm, wallpaper-like scenery for the device previews in the picker. */
+  wallpaper: "desert dunes mountains dusk",
 } as const;
 
 export interface Photo {
   id: string;
   /** ~400px wide, for the picker grid. */
   thumb: string;
+  /** 1080px wide, for device previews. */
+  preview: string;
   /** 2560px wide, used as the background source. */
   full: string;
   color: string;
@@ -46,6 +50,7 @@ interface RawPhoto {
 const toPhoto = (p: RawPhoto): Photo => ({
   id: p.id,
   thumb: p.urls.small,
+  preview: `${p.urls.raw}&w=1080&q=80&fm=jpg&fit=max`,
   full: `${p.urls.raw}&w=2560&q=85&fm=jpg&fit=max`,
   color: p.color ?? "#888888",
   width: p.width,

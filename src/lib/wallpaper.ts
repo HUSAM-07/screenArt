@@ -1,7 +1,7 @@
 // Original abstract "ribbon" wallpaper used on device screens in the picker
 // previews (an SVG fragment, so it can sit inside a device drawing).
 
-function hexToHsl(hex: string): [number, number, number] {
+export function hexToHsl(hex: string): [number, number, number] {
   const h = hex.replace("#", "");
   const r = parseInt(h.slice(0, 2), 16) / 255;
   const g = parseInt(h.slice(2, 4), 16) / 255;

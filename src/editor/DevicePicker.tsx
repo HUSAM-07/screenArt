@@ -4,6 +4,7 @@ import type { FrameKind } from "@shared/scene";
 import { DEVICE_CATALOGUE, deviceArt, deviceInfo, type DeviceCategory, type DeviceInfo } from "@shared/devices";
 import { cn } from "@/components/ui";
 import { wallpaperSvg } from "@/lib/wallpaper";
+import { pickPhoto, usePreviewPhotos, type Photo } from "@/lib/photos";
 
 // Device picker laid out like shots.so: category chips, then shelves of large
 // cards (title, resolution, live preview, colour variants). A category chip
@@ -47,6 +48,7 @@ const WINDOW_GROUPS: WindowGroup[] = [
 
 export function DevicePicker({ value, color, onPick }: { value: FrameKind; color: string; onPick: (frame: FrameKind, color?: string) => void }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const photos = usePreviewPhotos();
   const devices = (ids: string[]) => ids.map((id) => deviceInfo(id)!).filter(Boolean);
   const card = (d: DeviceInfo) => <DeviceCard key={d.id} device={d} active={value === d.id} activeColor={value === d.id ? color : ""} onPick={onPick} />;
   const windows = WINDOW_GROUPS.map((g) => <WindowCard key={g.id} group={g} value={value} onPick={onPick} />);
@@ -89,6 +91,7 @@ export function DevicePicker({ value, color, onPick }: { value: FrameKind; color
           <div className="grid grid-cols-2 gap-2.5 pb-1">{filter === "frames" ? windows : DEVICE_CATALOGUE.filter((d) => d.category === filter).map(card)}</div>
         )}
       </div>
+      {photos.length > 0 && <PhotoCredit photos={photos} />}
     </div>
   );
 }
@@ -202,13 +205,16 @@ function DeviceCard({ device, active, activeColor, onPick }: { device: DeviceInf
  * the colour reads in a small swatch.
  */
 export function DevicePreview({ id, color, crop }: { id: string; color?: string; crop?: boolean }) {
+  const photos = usePreviewPhotos();
   const key = `pv-${id}-${color ?? "d"}${crop ? "-c" : ""}`;
   const art = deviceArt(id, color, false, key);
   if (!art) return null;
   const info = deviceInfo(id)!;
   const c = info.colors.find((x) => x.id === color) ?? info.colors[0];
   const s = art.screen;
-  const html = art.under + wallpaperSvg(`${key}-wp`, s.x, s.y, s.w, s.h, s.r, c.body) + art.over;
+  const photo = pickPhoto(photos, c.body, hash(id));
+  const wall = photo ? photoSvg(`${key}-wp`, photo, s.x, s.y, s.w, s.h, s.r) : wallpaperSvg(`${key}-wp`, s.x, s.y, s.w, s.h, s.r, c.body);
+  const html = art.under + wall + art.over;
   const pad = Math.max(art.w, art.h) * 0.03;
   const view = crop ? `0 0 ${art.w * 0.62} ${art.w * 0.48}` : `${-pad} ${-pad} ${art.w + pad * 2} ${art.h + pad * 2}`;
   return (
@@ -218,6 +224,40 @@ export function DevicePreview({ id, color, crop }: { id: string; color?: string;
       className={cn("h-full w-full", !crop && "drop-shadow-[0_8px_14px_rgba(0,0,0,0.45)]")}
       dangerouslySetInnerHTML={{ __html: html }}
     />
+  );
+}
+
+const hash = (s: string) => [...s].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+const esc = (u: string) => u.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+
+/** A photo filling the screen rect (cover, centred), clipped to its corners. */
+function photoSvg(id: string, p: Photo, x: number, y: number, w: number, h: number, r: number): string {
+  return (
+    `<defs><clipPath id="${id}-clip"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath></defs>` +
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${p.color}"/>` +
+    `<image href="${esc(p.preview)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id}-clip)"/>`
+  );
+}
+
+/** Unsplash requires crediting photographers wherever their photos are shown. */
+function PhotoCredit({ photos }: { photos: Photo[] }) {
+  const shown = photos.slice(0, 2);
+  return (
+    <p className="mt-2 flex-none truncate px-1 text-[11px] text-neutral-500">
+      Photos by{" "}
+      {shown.map((p, i) => (
+        <span key={p.id}>
+          {i > 0 && ", "}
+          <a href={p.authorUrl} target="_blank" rel="noreferrer" className="hover:text-neutral-300">
+            {p.author}
+          </a>
+        </span>
+      ))}{" "}
+      and others on{" "}
+      <a href="https://unsplash.com/?utm_source=screenart&utm_medium=referral" target="_blank" rel="noreferrer" className="hover:text-neutral-300">
+        Unsplash
+      </a>
+    </p>
   );
 }
 
@@ -245,9 +285,11 @@ function WindowCard({ group, value, onPick }: { group: WindowGroup; value: Frame
   );
 }
 
-const SCREEN = "linear-gradient(140deg, #ffb37a 0%, #ff5fa2 45%, #7a5cff 100%)";
+const FALLBACK = "linear-gradient(140deg, #ffb37a 0%, #ff5fa2 45%, #7a5cff 100%)";
 
 function WindowPreview({ frame, mini }: { frame: FrameKind; mini?: boolean }) {
+  const photo = pickPhoto(usePreviewPhotos(), "#e0a070", hash(frame));
+  const SCREEN = photo ? `center / cover no-repeat url("${photo.preview}"), ${photo.color}` : FALLBACK;
   const dark = frame.endsWith("dark");
   if (frame === "none") return <div className="aspect-[4/3] w-[78%] rounded-[6px] shadow-[0_8px_14px_rgba(0,0,0,0.45)]" style={{ background: SCREEN }} />;
   return (
