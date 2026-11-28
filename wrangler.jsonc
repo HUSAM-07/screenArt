@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "screenart",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "screenart.shipwith.si", "custom_domain": true }],
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/r/*", "/llms.txt", "/.well-known/*"]
+  },
+  "r2_buckets": [{ "binding": "RENDERS", "bucket_name": "screenart-renders" }],
+  "browser": { "binding": "BROWSER" },
+  "observability": { "enabled": true }
+}
